@@ -418,14 +418,23 @@ function Capture:_refile_from_org_file(opts)
 
       destination_file:update_sync(function()
         if is_same_file then
+          -- Capture the original section before changing its level. Promoting
+          -- a headline can make following siblings part of its new section.
+          local item_range = source_headline:get_range()
           -- Changing the level in the buffer is part of the refile, so it must not count as an unsaved edit before it
           if adapt_level then
             self:_adapt_headline_level(source_headline, target_level, is_same_file)
           end
-          local item_range = source_headline:get_range()
-          return vim.cmd(
-            string.format('silent! %d,%d move %s', item_range.start_line, item_range.end_line, target_line)
-          )
+
+          local source_lines = vim.api.nvim_buf_get_lines(0, item_range.start_line - 1, item_range.end_line, false)
+          vim.api.nvim_buf_set_lines(0, item_range.start_line - 1, item_range.end_line, false, {})
+
+          local insert_at = math.max(target_line, 0)
+          if item_range.start_line <= target_line then
+            insert_at = math.max(0, target_line - #source_lines)
+          end
+          vim.api.nvim_buf_set_lines(0, insert_at, insert_at, false, source_lines)
+          return target_line + 1
         end
 
         local range = self:_get_destination_range_without_empty_lines(Range.from_line(target_line))
