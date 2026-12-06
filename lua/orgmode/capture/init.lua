@@ -421,13 +421,17 @@ function Capture:_refile_from_org_file(opts)
           -- Capture the original section before changing its level. Promoting
           -- a headline can make following siblings part of its new section.
           local item_range = source_headline:get_range()
+          print(string.format('DEBUG_B42 before adapt source=%s range=%s target=%s lines=%s', source_headline:get_headline_line_content(), vim.inspect(item_range), target_line, table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '|')))
           -- Changing the level in the buffer is part of the refile, so it must not count as an unsaved edit before it
           if adapt_level then
             self:_adapt_headline_level(source_headline, target_level, is_same_file)
           end
-          return vim.cmd(
+          print(string.format('DEBUG_B42 after adapt range=%s target=%s lines=%s', vim.inspect(item_range), target_line, table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '|')))
+          local move_result = vim.cmd(
             string.format('silent! %d,%d move %s', item_range.start_line, item_range.end_line, target_line)
           )
+          print(string.format('DEBUG_B42 after move lines=%s', table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '|')))
+          return move_result
         end
 
         local range = self:_get_destination_range_without_empty_lines(Range.from_line(target_line))
