@@ -235,6 +235,34 @@ describe('Refile', function()
     assert.is.False(vim.bo.modified)
   end)
 
+  it('does not move following siblings when promoting a headline in the same file', function()
+    local file = helpers.create_file({
+      '* Heading 1',
+      '** Heading 2',
+      '*** Heading 3',
+      '*** Heading 4',
+      '* Heading 5',
+    })
+    local headlines = file:get_headlines()
+
+    ---@diagnostic disable-next-line: invisible
+    org.capture
+      :_refile_from_org_file({
+        source_headline = headlines[3],
+        destination_file = file,
+        destination_headline = headlines[5],
+      })
+      :wait()
+
+    assert.are.same({
+      '* Heading 1',
+      '** Heading 2',
+      '*** Heading 4',
+      '* Heading 5',
+      '** Heading 3',
+    }, vim.fn.readfile(file.filename))
+  end)
+
   it('does not save a refile in the same file with unsaved edits', function()
     local file = helpers.create_file({ '* TODO Alpha', '* Target', '* TODO Gamma' })
     vim.api.nvim_buf_set_lines(0, -1, -1, false, { 'unsaved' })
