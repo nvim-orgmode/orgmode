@@ -255,6 +255,116 @@ describe('Refile', function()
       vim.api.nvim_buf_get_lines(0, 0, -1, false)
     )
   end)
+
+  it('does not move subsequent sibling heading when promoting in same file', function()
+    local file = helpers.create_file({
+      '* Heading 1',
+      '** Heading 2',
+      '*** Heading 3',
+      '*** Heading 4',
+      '',
+      '* Heading 5',
+    })
+
+    ---@diagnostic disable-next-line: invisible
+    org.capture
+      :_refile_from_org_file({
+        source_headline = file:get_headlines()[3],
+        destination_file = file,
+        destination_headline = file:get_headlines()[5],
+      })
+      :wait()
+
+    assert.are.same({
+      '* Heading 1',
+      '** Heading 2',
+      '*** Heading 4',
+      '',
+      '* Heading 5',
+      '** Heading 3',
+    }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+  end)
+
+  it('moves subtree without subsequent sibling heading when promoting in same file', function()
+    local file = helpers.create_file({
+      '* Heading 1',
+      '** Heading 2',
+      '*** Heading 3',
+      '**** Child 3a',
+      '*** Heading 4',
+      '* Heading 5',
+    })
+
+    ---@diagnostic disable-next-line: invisible
+    org.capture
+      :_refile_from_org_file({
+        source_headline = file:get_headlines()[3],
+        destination_file = file,
+        destination_headline = file:get_headlines()[6],
+      })
+      :wait()
+
+    assert.are.same({
+      '* Heading 1',
+      '** Heading 2',
+      '*** Heading 4',
+      '* Heading 5',
+      '** Heading 3',
+      '*** Child 3a',
+    }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+  end)
+
+  it('does not move subsequent sibling when promoting to ancestor in same file', function()
+    local file = helpers.create_file({
+      '* Heading 1',
+      '** Heading 2',
+      '*** Heading 3',
+      '*** Heading 4',
+    })
+
+    ---@diagnostic disable-next-line: invisible
+    org.capture
+      :_refile_from_org_file({
+        source_headline = file:get_headlines()[3],
+        destination_file = file,
+        destination_headline = file:get_headlines()[1],
+      })
+      :wait()
+
+    assert.are.same({
+      '* Heading 1',
+      '** Heading 2',
+      '*** Heading 4',
+      '** Heading 3',
+    }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+  end)
+
+  it('moves heading upward in the same file without moving subsequent sibling', function()
+    local file = helpers.create_file({
+      '* Target',
+      '* Heading 1',
+      '** Heading 2',
+      '*** Heading 3',
+      '*** Heading 4',
+    })
+
+    ---@diagnostic disable-next-line: invisible
+    org.capture
+      :_refile_from_org_file({
+        source_headline = file:get_headlines()[4],
+        destination_file = file,
+        destination_headline = file:get_headlines()[1],
+      })
+      :wait()
+
+    assert.are.same({
+      '* Target',
+      '** Heading 3',
+      '* Heading 1',
+      '** Heading 2',
+      '*** Heading 4',
+    }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+  end)
 end)
 
 describe('Capture', function()

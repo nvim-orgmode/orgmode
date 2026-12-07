@@ -412,20 +412,27 @@ function Capture:_refile_from_org_file(opts)
       local lines = source_headline:get_lines()
       local adapt_level = destination_headline or source_headline:get_level() > 1
 
-      if adapt_level and not is_same_file then
-        lines = self:_adapt_headline_level(source_headline, target_level, is_same_file)
+      if adapt_level then
+        lines = self:_adapt_headline_level(source_headline, target_level, false)
       end
+
+      local item_range = source_headline:get_range()
 
       destination_file:update_sync(function()
         if is_same_file then
-          -- Changing the level in the buffer is part of the refile, so it must not count as an unsaved edit before it
-          if adapt_level then
-            self:_adapt_headline_level(source_headline, target_level, is_same_file)
+          if target_line < 0 then
+            target_line = vim.api.nvim_buf_line_count(0)
           end
-          local item_range = source_headline:get_range()
-          return vim.cmd(
-            string.format('silent! %d,%d move %s', item_range.start_line, item_range.end_line, target_line)
-          )
+          if target_line > item_range.end_line then
+            vim.api.nvim_buf_set_lines(0, target_line, target_line, false, lines)
+            vim.api.nvim_buf_set_lines(0, item_range.start_line - 1, item_range.end_line, false, {})
+          elseif target_line < item_range.start_line - 1 then
+            vim.api.nvim_buf_set_lines(0, item_range.start_line - 1, item_range.end_line, false, {})
+            vim.api.nvim_buf_set_lines(0, target_line, target_line, false, lines)
+          elseif target_line == item_range.start_line - 1 or target_line == item_range.end_line then
+            vim.api.nvim_buf_set_lines(0, item_range.start_line - 1, item_range.end_line, false, lines)
+          end
+          return
         end
 
         local range = self:_get_destination_range_without_empty_lines(Range.from_line(target_line))
