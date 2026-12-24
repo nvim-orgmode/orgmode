@@ -66,7 +66,10 @@ function EditSpecialSrc:abort()
 end
 
 function EditSpecialSrc:init()
-  local block_start_line, block_start_col, block_end_line, block_end_col = self.src_block.node:range()
+  -- The block node also covers directives above the block (#+NAME, #+CAPTION, ...),
+  -- so take the start from the `#+BEGIN_` token, which is right before the block name
+  local block_start_line, block_start_col = self.src_block.children.name.node:prev_sibling():range()
+  local _, _, block_end_line, block_end_col = self.src_block.node:range()
   local start_extmark = vim.api.nvim_buf_set_extmark(0, self.extmark_ns, block_start_line, block_start_col, {})
   local end_extmark = vim.api.nvim_buf_set_extmark(0, self.extmark_ns, block_end_line, block_end_col, {})
 

@@ -527,6 +527,44 @@ describe('Edit special operation', function()
     }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
   end)
 
+  it('should keep the begin line of a block that has directives above it', function()
+    vim.opt.expandtab = true
+    config.org_edit_src_content_indentation = 0
+
+    local lines = {
+      '* This is my source block',
+      '  #+CAPTION: Greeting',
+      '  #+NAME: greeting',
+      '  #+BEGIN_SRC python :results output',
+      '  print("hello")',
+      '  #+END_SRC',
+      '* This is unrelated text',
+    }
+
+    setup_test({ lines = lines, ft = 'python', startpos = { 5, 1 } })
+    assert.are.same({ 'print("hello")' }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+
+    vim.api.nvim_buf_set_lines(0, 0, 0, false, { 'import os' })
+
+    local expected = {
+      '* This is my source block',
+      '  #+CAPTION: Greeting',
+      '  #+NAME: greeting',
+      '  #+BEGIN_SRC python :results output',
+      '  import os',
+      '  print("hello")',
+      '  #+END_SRC',
+      '* This is unrelated text',
+    }
+
+    vim.cmd([[norm ,ow]])
+    assert.are.same(expected, vim.api.nvim_buf_get_lines(start_org_bufnr, 0, -1, false))
+
+    vim.cmd([[silent! write | quit]])
+    assert.are.same(start_org_bufnr, vim.api.nvim_get_current_buf())
+    assert.are.same(expected, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+  end)
+
   it('should update Org buffer contents when write action occurs in the edit special buffer', function()
     vim.opt.expandtab = true
     config.org_edit_src_content_indentation = 0
