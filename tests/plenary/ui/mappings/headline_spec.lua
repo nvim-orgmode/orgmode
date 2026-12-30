@@ -301,6 +301,66 @@ describe('Heading mappings', function()
     }, vim.api.nvim_buf_get_lines(0, 0, 2, false))
   end)
 
+  it('keeps the parent open when moving a folded subtree up', function()
+    helpers.create_file({ '* Project', '** First', '** Second', '*** Child', '    Notes' })
+    vim.cmd('normal! ggzMzo')
+    vim.fn.cursor(3, 1)
+    assert.are.same(3, vim.fn.foldclosed(3))
+
+    vim.cmd('normal ,oK')
+    vim.wait(1000, function()
+      return vim.fn.foldclosed(2) == 2
+    end)
+    assert.are.same('** Second', vim.fn.getline(2))
+    assert.are.same(2, vim.fn.foldclosed(2))
+    assert.are.same(-1, vim.fn.foldclosed(5))
+    vim.cmd('2foldopen')
+    assert.are.same(3, vim.fn.foldclosed(3))
+  end)
+
+  it('keeps a child folded when moving its open subtree down', function()
+    helpers.create_file({ '* Project', '** First', '*** Child', '    Notes', '** Second', '* Other', '  Notes' })
+    vim.cmd('normal! zR')
+    vim.cmd('3foldclose')
+    vim.cmd('6foldclose')
+    vim.fn.cursor(2, 1)
+
+    vim.cmd('normal ,oJ')
+    vim.wait(1000, function()
+      return vim.fn.foldclosed(4) == 4
+    end)
+    assert.are.same('** First', vim.fn.getline(3))
+    assert.are.same(-1, vim.fn.foldclosed(3))
+    assert.are.same(4, vim.fn.foldclosed(4))
+    assert.are.same(6, vim.fn.foldclosed(6))
+  end)
+
+  it('keeps the neighboring fold when typing immediately after a move', function()
+    helpers.create_file({
+      '* Top',
+      '** A',
+      '*** AX',
+      '    x',
+      '**** AX1',
+      '     y',
+      '** B',
+      '*** BX',
+      '   z',
+      '** C',
+    })
+    vim.cmd('normal! zR')
+    vim.cmd('7foldclose')
+    vim.fn.cursor(2, 1)
+    assert.are.same(7, vim.fn.foldclosed(7))
+
+    vim.cmd('normal ,oJA!')
+    vim.wait(1000, function()
+      return vim.fn.foldclosed(2) == 2
+    end)
+    assert.are.same('** A!', vim.fn.getline(5))
+    assert.are.same(2, vim.fn.foldclosed(2))
+  end)
+
   it('should move subtree up once (org_move_subtree_up)', function()
     helpers.create_file({
       '#TITLE: Test',

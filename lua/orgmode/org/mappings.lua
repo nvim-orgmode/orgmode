@@ -881,6 +881,64 @@ function OrgMappings:_move_listitem(direction)
   return true
 end
 
+---Move a subtree past its sibling, keeping the folds of both.
+---@param item OrgHeadline
+---@param target number Line after which to insert the subtree
+local function move_subtree(item, target)
+  local range = item:get_range()
+  local up = target < range.start_line
+  local first = up and target + 1 or range.start_line
+  local last = up and range.end_line or target
+  local split = up and range.start_line or range.end_line + 1
+  local upper_size = split - first
+  local lower_size = last - split + 1
+  local closed = {}
+  local restore = vim.wo.foldenable and vim.wo.foldmethod == 'expr'
+  if restore then
+    for line = first, last do
+      if vim.fn.foldclosed(line) == line then
+        table.insert(closed, line)
+        -- Reveal any closed folds nested inside this one.
+        vim.cmd(string.format('%dfoldopen', line))
+      end
+    end
+    -- Leave the original folds intact if another edit cancels restoration.
+    for i = #closed, 1, -1 do
+      vim.cmd(string.format('%dfoldclose', closed[i]))
+    end
+  end
+
+  vim.cmd(string.format(':%d,%dmove %d', range.start_line, range.end_line, target))
+  vim.fn.cursor(up and first or first + lower_size, vim.fn.col('.'))
+  if not restore then
+    return
+  end
+
+  -- Tree-sitter updates fold levels asynchronously. Closing a fold immediately
+  -- after :move can close the parent instead of the moved headline.
+  local win = vim.api.nvim_get_current_win()
+  local buf = vim.api.nvim_get_current_buf()
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  item.file:parse()
+  vim.schedule(function()
+    if not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_buf(win) ~= buf then
+      return
+    end
+    vim.api.nvim_win_call(win, function()
+      if vim.api.nvim_buf_get_changedtick(buf) ~= tick or not vim.wo.foldenable or vim.wo.foldmethod ~= 'expr' then
+        return
+      end
+      vim.cmd(string.format('silent! %d,%dfoldopen!', first, last))
+      -- Close children before their parents.
+      for i = #closed, 1, -1 do
+        local line = closed[i]
+        local offset = line < split and lower_size or -upper_size
+        vim.cmd(string.format('%dfoldclose', line + offset))
+      end
+    end)
+  end)
+end
+
 function OrgMappings:move_subtree_up()
   if self:_move_listitem('up') then
     return
@@ -890,15 +948,7 @@ function OrgMappings:move_subtree_up()
   if not prev_headline then
     return utils.echo_warning('Cannot move past superior level.')
   end
-  local range = item:get_range()
-  local target_line = prev_headline:get_range().start_line - 1
-  local foldclosed = vim.fn.foldclosed('.')
-  vim.cmd(string.format(':%d,%dmove %d', range.start_line, range.end_line, target_line))
-  local pos = vim.fn.getcurpos()
-  vim.fn.cursor(target_line + 1, pos[3])
-  if foldclosed > -1 and vim.fn.foldlevel('.') > 0 and vim.fn.foldclosed('.') == -1 then
-    vim.cmd([[norm!zc]])
-  end
+  move_subtree(item, prev_headline:get_range().start_line - 1)
 end
 
 function OrgMappings:move_subtree_down()
@@ -910,15 +960,7 @@ function OrgMappings:move_subtree_down()
   if not next_headline then
     return utils.echo_warning('Cannot move past superior level.')
   end
-  local range = item:get_range()
-  local target_line = next_headline:get_range().end_line
-  local foldclosed = vim.fn.foldclosed('.')
-  vim.cmd(string.format(':%d,%dmove %d', range.start_line, range.end_line, target_line))
-  local pos = vim.fn.getcurpos()
-  vim.fn.cursor(target_line + range.start_line - range.end_line, pos[3])
-  if foldclosed > -1 and vim.fn.foldlevel('.') > 0 and vim.fn.foldclosed('.') == -1 then
-    vim.cmd([[norm!zc]])
-  end
+  move_subtree(item, next_headline:get_range().end_line)
 end
 
 function OrgMappings:show_help(type)
